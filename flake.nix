@@ -25,6 +25,11 @@
         system,
         ...
       }: let
+        # The flake package is the published release binary (see
+        # nix/package.nix), versioned by Cargo.toml; the crane builds
+        # below remain for checks and the devShell.
+        version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package.version;
+
         craneLib = crane.mkLib pkgs;
 
         commonArgs = let
@@ -44,13 +49,7 @@
 
         cargoArtifacts = craneLib.buildDepsOnly commonArgs;
       in rec {
-        packages.default = craneLib.buildPackage (
-          commonArgs
-          // {
-            inherit cargoArtifacts;
-            doCheck = false;
-          }
-        );
+        packages.default = pkgs.callPackage ./nix/package.nix {inherit version;};
 
         checks = {
           clippy = craneLib.cargoClippy (
