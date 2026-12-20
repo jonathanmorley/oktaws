@@ -16,8 +16,6 @@
       programs.alejandra.enable = true; # nix
       programs.jsonfmt.enable = true; # json
       programs.mdformat.enable = true; # markdown
-      programs.shfmt.enable = true; # shell
-      programs.shellcheck.enable = true; # shell
       programs.rustfmt = {
         enable = true; # rust
         edition =
