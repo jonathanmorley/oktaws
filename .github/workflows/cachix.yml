@@ -1,0 +1,61 @@
+name: Cachix
+
+# Push the built flake package to the jonathanmorley cachix cache on
+# release tags, so consumers (e.g. jonathanmorley/nixpkgs) cache-hit
+# instead of compiling oktaws from source on every one of their lock
+# bumps. This only speeds up consumers on the tagged revs; PR checks
+# (clippy/nextest source builds) are unchanged.
+#
+# Requires the CACHIX_AUTH_TOKEN repository secret (a cachix auth
+# token for the jonathanmorley cache). Without it the builds still
+# run and the push steps skip with a notice.
+
+on:
+  push:
+    tags:
+      - "**[0-9]+.[0-9]+.[0-9]+*"
+
+permissions:
+  contents: read
+
+jobs:
+  push:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            system: x86_64-linux
+          - runner: ubuntu-24.04-arm
+            system: aarch64-linux
+          - runner: macos-latest
+            system: aarch64-darwin
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Check for cachix token
+        id: cachix-token
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          if [ -n "$CACHIX_AUTH_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up cachix push
+        if: steps.cachix-token.outputs.present == 'true'
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: jonathanmorley
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Build package
+        run: nix build --print-build-logs ".#packages.${{ matrix.system }}.default"
+      - name: Push package to cachix
+        if: steps.cachix-token.outputs.present == 'true'
+        run: cachix push jonathanmorley result
+      - name: Notice when skipping the push
+        if: steps.cachix-token.outputs.present != 'true'
+        run: echo "::notice::CACHIX_AUTH_TOKEN secret is not set in this repository; built but skipping the cachix push. Add a cachix auth token for the jonathanmorley cache as the CACHIX_AUTH_TOKEN repository secret to enable pushes."
